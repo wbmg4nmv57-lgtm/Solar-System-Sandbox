@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#02040c">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Sandbox del Sistema Solare</title>
+<link rel="stylesheet" href="styles/main.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<div id="ui"></div>
+<div id="nogl" hidden>WebGL non è disponibile su questo dispositivo o browser. Prova ad aggiornare il browser o ad attivare l'accelerazione hardware.</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
