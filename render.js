@@ -124,7 +124,7 @@ export class CelestialRenderer {
     this.timeU.value += dt; const E = this.eng, B = E.bodies, fm = ++this.frame; this.big = B.filter(b => !b.test && b.type !== 'star' && !b.parent);
     if (this.nb !== B.length) { this.nb = B.length; const ids = new Set(B.map(b => b.id)); for (const m of [this.dp, this.anc]) for (const k of [...m.keys()]) if (!ids.has(k)) m.delete(k); }
     for (const b of B) { let v = this.dp.get(b.id); if (!v) this.dp.set(b.id, v = new THREE.Vector3()); this.anc.set(b.id, this.disp(b, v)); }
-    const st = E.star; const lit = B.filter(b => b.type === "star" && !b.bh).sort((a, b) => b.m - a.m)[0]; if (lit) this.sunU.value.copy(this.dp.get(lit.id));
+    const st = E.star; const lit = B.filter(b => b.type === "star" && !b.bh).sort((a, b) => b.m - a.m)[0]; if (lit) this.sunU.value.copy(this.dp.get(lit.id)); else this.sunU.value.set(900, 700, 900);
     let n = 0; const P = this.pts.geometry.attributes.position.array;
     for (const b of B) {
       if (b.test && (b.type === 'asteroid' || b.type === 'debris')) {

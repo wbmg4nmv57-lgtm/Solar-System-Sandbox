@@ -23,6 +23,7 @@ function launch(b) {
 function touch(b) { if (b.type === 'star' && !b.bh && !b.wd && !b.ns) b.lum = starProps(b.m).lum; eng.dirty = true; bio.update(0, eng); }
 const E = 3.003e-6, air = { p: 1, n2: .78, o2: .21, h2o: .01 };
 const KIT = {
+  '☁️ Nebulosa': { type: 'star', neb: 1, m: 1, r: 696340, lum: .01, color: 0x8866ff },
   '🔴 Nana rossa': { type: 'star', ...starProps(.2), m: .2 }, '🔷 Gigante blu': { type: 'star', ...starProps(6), m: 6 },
   '⚪ Nana bianca': { type: 'star', wd: 1, m: .8, r: 7000, lum: .01, color: 0xddeeff }, '💠 Stella di neutroni': { type: 'star', ns: 1, m: 1.6, r: 12, lum: .002, color: 0x99bbff },
   '❄️ Mondo ghiacciato': { m: E * .5, r: 5000, color: 0xbfd8ee, atm: { p: .5, n2: .9, h2o: .1 } }, '🌋 Mondo di lava': { m: E * 2, r: 7500, color: 0x5a3028, lava: 1 },
@@ -47,6 +48,7 @@ function place(x, y, dx = 0, dy = 0) { // tocco -> piano dell'eclittica -> AU, c
   if (st) { const rx = b.x - st.x, rz = b.z - st.z, r = Math.hypot(rx, rz) || .1, v = Math.sqrt(4 * Math.PI ** 2 * (st.m + b.m) / r); let ux = -rz / r, uz = rx / r, s = 1; const L = Math.hypot(dx, dy);
     if (L > 20) { ray.setFromCamera({ x: (x + dx) / innerWidth * 2 - 1, y: 1 - (y + dy) / innerHeight * 2 }, rend.cam); const q = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()); if (q) { q.sub(p); const n = Math.hypot(q.x, q.z) || 1; ux = q.x / n; uz = q.z / n; s = L / 80; } }
     b.vx = st.vx + ux * v * s; b.vz = st.vz + uz * v * s; }
+  else if (Math.hypot(dx, dy) > 20) { ray.setFromCamera({ x: (x + dx) / innerWidth * 2 - 1, y: 1 - (y + dy) / innerHeight * 2 }, rend.cam); const t = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()); if (t) { t.sub(p).setLength(Math.hypot(dx, dy) / 30); b.vx = t.x; b.vz = t.z; } }
   if (b.cloud) { for (let i = 0; i < b.cloud; i++) { const j = () => (Math.random() - .5) * .15; eng.add(makeBody({ ...KIT[k], cloud: 0, name: 'Asteroide', x: b.x + j(), y: j() * .3, z: b.z + j(), vx: b.vx + j(), vz: b.vz + j() })); } eng.refresh(); return; }
   eng.add(b); eng.refresh(); bio.update(0, eng); select(b);
 }
@@ -56,7 +58,7 @@ function boom(b) {
 function loadPreset(key) {
   eng.clear(); bio.reset(); PRESETS[key].build().forEach(b => eng.add(b)); eng.refresh(); bio.update(0, eng); S.preset = key; select(null); rig.reset(); ui.log('Preset: ' + PRESETS[key].label);
 }
-const exportData = () => JSON.stringify({ v: 1, time: eng.time, mode: eng.mode, ts: S.ts, scale: rend.mode, bodies: eng.bodies.map(({ ax, ay, az, dead, clim, H, ecc, ...o }) => o) });
+const exportData = () => JSON.stringify({ v: 1, time: eng.time, mode: eng.mode, ts: S.ts0 || S.ts, scale: rend.mode, bodies: eng.bodies.map(({ ax, ay, az, dead, clim, H, ecc, fluid, ...o }) => o) });
 function exportJson() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportData()], { type: 'application/json' })); a.download = 'universo.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 function importJson(file) {
   const fr = new FileReader();

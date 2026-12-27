@@ -138,13 +138,14 @@ export class PhysicsEngine {
     for (let i = 0; i < n; i++) { const u = unit(), s = spd * (.4 + rnd()); this.debris(c.x + u[0] * off, c.y + u[1] * off, c.z + u[2] * off, c.vx + u[0] * s, c.vy + u[1] * s, c.vz + u[2] * s, color); }
   }
   resolve(a, b) {
+    if (a.fluid || b.fluid) return;
     const big = a.m >= b.m ? a : b, sm = big === a ? b : a, ratio = big.m > 0 ? sm.m / big.m : 0;
     const vrel = Math.hypot(sm.vx - big.vx, sm.vy - big.vy, sm.vz - big.vz);
     const vesc = Math.sqrt(2 * G * (big.m + sm.m) / ((big.r + sm.r) * KM_AU)); // velocità di fuga al contatto: √(2G(M+m)/(R+r))
     const P = { x: sm.x, y: sm.y, z: sm.z }, bn = big.name, sn = sm.name;
     const d = ['x', 'y', 'z'].map(k => sm[k] - big[k]), u = ['vx', 'vy', 'vz'].map(k => sm[k] - big[k]), D = Math.hypot(...d) || 1e-12;
     const sin = Math.hypot(d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]) / (D * vrel || 1);
-    if (ratio > .05) this.last = { k: big.type === 'star' ? 'star' : 'rock', q: Math.min(1, ratio), v: vrel / vesc, ang: Math.asin(Math.min(1, sin)) * 57.3 };
+    if (this.fluid?.(big, sm, vrel / vesc, Math.asin(Math.min(1, sin)) * 57.3, d, u)) return;
     // urto di striscio (hit-and-run): i due corpi si separano
     if (big.type !== 'star' && ratio > .05 && vrel > 1.2 * vesc && sin > big.r / (big.r + sm.r)) {
       const k = (big.r + sm.r) * KM_AU * this.hitK * 1.08 / D, dot = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / (D * D);
@@ -187,9 +188,14 @@ export class PhysicsEngine {
     if (this.noRoche) return;
     const S = this.src;
     for (const big of S) for (const sm of S) {
-      if (sm.m >= big.m || big.dead || sm.dead || sm.r <= 0) continue;
+      if (sm.fluid || big.fluid || sm.m >= big.m || big.dead || sm.dead || sm.r <= 0) continue;
       const d = Math.hypot(sm.x - big.x, sm.y - big.y, sm.z - big.z); if (d > .2) continue;
       if (d >= 2.44 * big.r * KM_AU * Math.cbrt(density(big) / density(sm))) continue;
+      if (big.type !== 'star') { // tra pianeti: un passaggio veloce o in rotta di collisione non ha il tempo di sbriciolarsi
+        const mu = G * GK.v * (big.m + sm.m), p = [sm.x - big.x, sm.y - big.y, sm.z - big.z], u = [sm.vx - big.vx, sm.vy - big.vy, sm.vz - big.vz], eps = (u[0] ** 2 + u[1] ** 2 + u[2] ** 2) / 2 - mu / d;
+        const h2 = (p[1] * u[2] - p[2] * u[1]) ** 2 + (p[2] * u[0] - p[0] * u[2]) ** 2 + (p[0] * u[1] - p[1] * u[0]) ** 2;
+        if (eps >= 0 || h2 / (mu * (1 + Math.sqrt(Math.max(0, 1 + 2 * eps * h2 / mu ** 2)))) < (big.r + sm.r) * KM_AU * this.hitK) continue;
+      }
       if (big.type === 'star' && sm.type === 'star') {
         const dm = sm.m * Math.min(.3, 2 * dt); big.m += dm; sm.m -= dm;
         for (const s of [big, sm]) { const p = starProps(s.m); s.r = p.r; s.lum = p.lum; }
@@ -241,7 +247,7 @@ export const isRocky = b => b.type !== 'star' && !b.test && b.r < 15000 && densi
 export function habitableZone(st, alb = .3) { const k = Math.sqrt(st.lum * (1 - alb) / .7); return { inner: k / Math.sqrt(1.1), outer: k / Math.sqrt(.36) }; }
 
 export function climate(b, stars) {
-  let S = 0; for (const s of stars) S += s.lum / ((dist(s, b) ** 2) || 1e-12);  // flusso stellare ∝ L/d²
+  let S = 0; for (const s of stars) S += s.lum * (1 - .6 * (s.dyson || 0)) / ((dist(s, b) ** 2) || 1e-12);  // flusso stellare ∝ L/d²
   const Teq = 278.6 * (S * (1 - b.albedo)) ** .25;                              // T di equilibrio: 278.6 K · [S(1−A)]^¼
   const a = b.atm, t0 = a.p * (.55 + 60 * a.co2 + 25 * a.h2o), tau = t0 / (1 + t0 / 200); // spessore ottico serra (saturante)
   return { S, Teq, T: Teq * (1 + .75 * tau) ** .25, g: 9.81 * (b.m / M_E) / (b.r / 6371) ** 2 }; // atmosfera grigia; g = GM/R² in unità terrestri
