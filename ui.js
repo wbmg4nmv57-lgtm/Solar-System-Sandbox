@@ -86,11 +86,18 @@ export class InputController {
     el.addEventListener('pointerup', e => this.up(e)); el.addEventListener('pointercancel', e => this.up(e));
     el.addEventListener('wheel', e => { e.preventDefault(); A.zoom(Math.exp(e.deltaY * .0012)); }, { passive: false });
     el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('lostpointercapture', e => this.p.delete(e.pointerId));
+    el.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+    const reset = () => { this.p.clear(); this.keys.clear(); clearTimeout(this.lp); };
+    addEventListener('blur', reset); document.addEventListener('visibilitychange', reset); addEventListener('touchcancel', reset);
+    addEventListener('touchend', e => { if (!e.touches.length) this.p.clear(); });
+    document.addEventListener('gesturestart', e => e.preventDefault());
     addEventListener('keydown', e => this.key(e, true)); addEventListener('keyup', e => this.key(e, false));
   }
   pd() { const [a, b] = [...this.p.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; }
   down(e) {
-    this.el.setPointerCapture(e.pointerId);
+    if (e.isPrimary) this.p.clear();
+    try { this.el.setPointerCapture(e.pointerId); } catch {}
     this.p.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), b: e.button, moved: false, long: false });
     clearTimeout(this.lp);
     if (this.p.size === 1) this.lp = setTimeout(() => { const q = [...this.p.values()][0]; if (q && !q.moved && this.p.size === 1) { q.long = true; this.A.spawn(q.x, q.y); } }, 550); // pressione lunga = lancia meteorite
@@ -100,15 +107,16 @@ export class InputController {
     const q = this.p.get(e.pointerId); if (!q) return;
     const dx = e.clientX - q.x, dy = e.clientY - q.y; q.x = e.clientX; q.y = e.clientY;
     if (Math.hypot(q.x - q.x0, q.y - q.y0) > 8) { q.moved = true; clearTimeout(this.lp); } if (!q.moved) return;
-    if (this.p.size === 1) { if (q.b === 2 || e.shiftKey) this.A.pan(dx, dy); else this.A.orbit(dx * .006, dy * .006); }
-    else if (this.p.size === 2) { const d = this.pd(); this.A.zoom(this.d0 / d); this.d0 = d; this.A.pan(dx / 2, dy / 2); } // pinch = zoom, spostamento del baricentro = pan
+    if (this.p.size === 1) { if (q.b === 2 || q.b === 1 || e.shiftKey) this.A.pan(dx, dy); else this.A.orbit(dx * .006, dy * .006); }
+    else { const d = this.pd(); this.A.zoom(this.d0 / d); this.d0 = d; this.A.pan(dx / 2, dy / 2); } // pinch = zoom, spostamento del baricentro = pan
   }
   up(e) {
-    const q = this.p.get(e.pointerId); this.p.delete(e.pointerId); clearTimeout(this.lp);
+    const q = this.p.get(e.pointerId); this.p.delete(e.pointerId); clearTimeout(this.lp); if (this.p.size === 2) this.d0 = this.pd();
     if (q && !q.moved && !q.long && this.p.size === 0 && performance.now() - q.t < 400) this.A.tap(q.x, q.y);
   }
   key(e, d) {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.ctrlKey || e.metaKey) return;
     d ? this.keys.add(e.code) : this.keys.delete(e.code); if (!d) return; const A = this.A;
     if (e.code === 'Space') { e.preventDefault(); A.togglePause(); } else if (e.code === 'KeyR') A.resetCamera(); else if (e.code === 'Tab') { e.preventDefault(); A.toggleMenu(); }
     else if (e.code === 'BracketLeft') A.timeStep(-1); else if (e.code === 'BracketRight') A.timeStep(1);

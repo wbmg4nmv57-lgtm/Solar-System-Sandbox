@@ -27,7 +27,7 @@ export function install(ctx) { const { S, eng, bio, rend, ui, presets, select, f
   };
   const list = el('list', 'pnl hid');
   list.onclick = e => { const b = eng.get(+e.target.dataset.id); if (b) { select(b); follow(b); list.classList.add('hid'); } };
-  const help = el('help', 'pnl hid', '<b>Come si gioca</b><p>Un dito ruota la vista, due dita ingrandiscono. Tocca un corpo per modificarlo.</p><p><b>Crea</b>: scegli un oggetto, poi tocca per metterlo in orbita o trascina per lanciarlo (oltre 141% sfugge).</p><p>In basso: <b>Corpi</b>, <b>Meteore</b>, <b>Strumenti</b> (annulla, missioni, regole) e <b>Mondo</b> (scenari, vuoto totale).</p><button>Ho capito</button>');
+  const help = el('help', 'pnl hid', '<b>Come si gioca</b><p>Un dito ruota la vista, due dita ingrandiscono. Tocca un corpo per modificarlo.</p><p><b>Crea</b>: scegli un oggetto, poi tocca per metterlo in orbita o trascina per lanciarlo (oltre 141% sfugge).</p><p>In basso: <b>Corpi</b>, <b>Meteore</b>, <b>Strumenti</b> (annulla, missioni, regole) e <b>Menu</b> (modalità, grafica, scenari).</p><button>Ho capito</button>');
   help.querySelector('button').onclick = () => { help.classList.add('hid'); try { localStorage.setItem('help', 1); } catch {} };
   try { if (!localStorage.getItem('help')) help.classList.remove('hid'); } catch {}
   const tools = {
@@ -49,7 +49,7 @@ export function install(ctx) { const { S, eng, bio, rend, ui, presets, select, f
   pad.onpointercancel = () => { start = null; };
   pad.onpointerup = e => { if (!start) return; place(start[0], start[1], e.clientX - start[0], e.clientY - start[1]); draw(...start); start = null; tx.textContent = ''; };
   const rebuild = b => { const M = rend.M.get(b.id); if (M) { rend.free(M); rend.M.delete(b.id); } };
-  const more = extend(ctx), lab = fluidWorld(ctx), sg = saga(ctx);
+  const more = extend(ctx), lab = fluidWorld(ctx), sg = saga(ctx), cfg = settings(ctx);
   return {
     fx(e) {
       more.fx(e); lab.fx(e); sg.fx(e);
@@ -60,7 +60,7 @@ export function install(ctx) { const { S, eng, bio, rend, ui, presets, select, f
       if (t) t.heat = big ? 1 : Math.min(1, (t.heat || 0) + .45);
     },
     tick(dt) {
-      more.tick(dt); lab.tick(dt); sg.tick(dt);
+      more.tick(dt); lab.tick(dt); sg.tick(dt); cfg.tick(dt);
       pad.classList.toggle('hid', !S.place);
       for (const b of eng.bodies) {
         if (b.heat > 0) b.heat = Math.max(0, b.heat - dt * .05);
@@ -75,7 +75,7 @@ export function install(ctx) { const { S, eng, bio, rend, ui, presets, select, f
         a.needsUpdate = true;
       }
       slow = dt > .04 ? slow + dt : Math.max(0, slow - dt);
-      if (slow > 4 && rend.dprCap > 1) { rend.dprCap = 1; rend.resize(); slow = 0; ui.log('Qualità ridotta per fluidità'); }
+      if (slow > 4 && rend.dprCap > 1 && !rend.manual) { rend.dprCap = 1; rend.resize(); slow = 0; ui.log('Qualità ridotta per fluidità'); }
     },
     act(a, b) {
       if (a === 'look') return more.look(b);
@@ -173,7 +173,7 @@ function extend({ S, eng, bio, rend, rig, ui, KIT, exportData, importData }) {
       if (slowT > 0 && (slowT -= dt) <= 0) S.ts = oldTs;
       if (cine) rig.yaw += dt * .1;
       if ((snap += dt) > 10) { snap = 0; remember(); }
-      if (events && !S.paused && (clock += dt) > 30) { clock = 0; happen(); }
+      if ((events || S.chaos) && !S.paused && (clock += dt) > 30) { clock = 0; happen(); }
       if (!S.paused && world().some(b => b.name === 'Terra' && b.H > .5)) keep += S.ts * dt;
       if ((sec += dt) > 1) { sec = 0; for (const [n, , ok] of MIS) if (!done.includes(n) && ok()) { done.push(n); keepIt('medals', done); ui.log('🏅 Missione compiuta: ' + n); } }
       for (const b of eng.bodies) {
@@ -191,9 +191,9 @@ function extend({ S, eng, bio, rend, rig, ui, KIT, exportData, importData }) {
 // SPH 3D (G = M = R = 1 del corpo maggiore), leapfrog. Materiali: 0 mantello, 1 ferro (Tillotson), 2 gigante (politropo n=1), 3 stella (n=1.5)
 const TIL = [[.13, .0185, .0185, 7.8, .075, .291], [.338, .089, .073, .152, .038, .139]];
 function sph(kind, { q = .2, v = 1.2, ang = 45, mat = [0, 0] } = {}) {
-  const X = 1400, F = () => new Float32Array(X), T = () => new Float32Array(X * 3);
+  const X = Math.ceil(1400 * Math.max(1, PQ)), PAIRS = Math.ceil(250000 * Math.max(1, PQ) * 1.3), F = () => new Float32Array(X), T = () => new Float32Array(X * 3);
   const x = T(), w = T(), ac = T(), nrm = T(), col = T(), m = F(), rho = F(), u = F(), du = F(), P = F(), c = F(), M = new Uint8Array(X), body = new Uint8Array(X), neb = kind === 'neb';
-  const I = new Uint16Array(250000), J = new Uint16Array(250000), D = new Float32Array(250000);
+  const I = new Uint16Array(PAIRS), J = new Uint16Array(PAIRS), D = new Float32Array(PAIRS);
   let N = 0, t = 0, s0, H, norm, vmax = 2;
   const ball = (num, mass, R, pos, vel, type, id) => {
     const s = (4.19 * R ** 3 / num) ** (1 / 3), k = Math.ceil(R / s) + 1, first = N; s0 ||= s;
@@ -206,12 +206,12 @@ function sph(kind, { q = .2, v = 1.2, ang = 45, mat = [0, 0] } = {}) {
     let tot = 0; for (let i = first; i < N; i++) tot += M[i] === 1 ? 2.4 : 1;
     for (let i = first; i < N; i++) { m[i] = mass * (M[i] === 1 ? 2.4 : 1) / tot; const d = mass / (4.19 * R ** 3); u[i] = M[i] === 3 ? .636 * d ** .6667 : M[i] === 2 ? .637 * d : .002; }
   };
-  if (neb) { ball(750, 1, 1.4, [0, 0, 0], [0, 0, 0], 3, 0); for (let i = 0; i < N; i++) { w[i * 3] = -.5 * x[i * 3 + 2]; w[i * 3 + 2] = .5 * x[i * 3]; } }
+  if (neb) { ball(750 * PQ, 1, 1.4, [0, 0, 0], [0, 0, 0], 3, 0); for (let i = 0; i < N; i++) { w[i * 3] = -.5 * x[i * 3 + 2]; w[i * 3 + 2] = .5 * x[i * 3]; } }
   else {
     const R2 = q ** .3, sum = 1 + R2, ve = Math.sqrt(2 * (1 + q) / sum), vi = Math.max(1, v) * ve, d0 = sum * 2;
     const u0 = Math.sqrt(vi * vi - ve * ve + 2 * (1 + q) / d0), off = sum * Math.sin(ang / 57.3) * vi / u0, dx = Math.sqrt(Math.max(.1, d0 * d0 - off * off)), a = q / (1 + q), b = 1 / (1 + q);
-    ball(Math.round(1100 / (1 + q * .7)), 1, 1, [-dx * a, 0, -off * a], [u0 * a, 0, 0], mat[0], 0);
-    ball(Math.max(60, Math.round(1100 * q / (1 + q * .7))), q, R2, [dx * b, 0, off * b], [-u0 * b, 0, 0], mat[1], 1);
+    ball(Math.round(1100 * PQ / (1 + q * .7)), 1, 1, [-dx * a, 0, -off * a], [u0 * a, 0, 0], mat[0], 0);
+    ball(Math.max(60, Math.round(1100 * PQ * q / (1 + q * .7))), q, R2, [dx * b, 0, off * b], [-u0 * b, 0, 0], mat[1], 1);
   }
   H = s0 * 2.2; { let S = 0; for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (let l = -3; l <= 3; l++) { const r = Math.hypot(i + (l & 1) / 2, j + (l & 1) / 2, l) / 2.2; if (r < 1) S += (1 - r) ** 3; } norm = 1 / (s0 ** 3 * S); }
   const eos = i => {
@@ -229,7 +229,7 @@ function sph(kind, { q = .2, v = 1.2, ang = 45, mat = [0, 0] } = {}) {
     for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
       const a = i * 3, b = j * 3, dx = x[a] - x[b], dy = x[a + 1] - x[b + 1], dz = x[a + 2] - x[b + 2], r2 = dx * dx + dy * dy + dz * dz, g = 1 / ((r2 + e2) * Math.sqrt(r2 + e2)), gi = g * m[j], gj = g * m[i];
       ac[a] -= dx * gi; ac[a + 1] -= dy * gi; ac[a + 2] -= dz * gi; ac[b] += dx * gj; ac[b + 1] += dy * gj; ac[b + 2] += dz * gj;
-      if (r2 < H * H && K < 250000) { const r = Math.sqrt(r2), k = (1 - r / H) ** 3 * norm; rho[i] += m[j] * k; rho[j] += m[i] * k; I[K] = i; J[K] = j; D[K++] = r; }
+      if (r2 < H * H && K < PAIRS) { const r = Math.sqrt(r2), k = (1 - r / H) ** 3 * norm; rho[i] += m[j] * k; rho[j] += m[i] * k; I[K] = i; J[K] = j; D[K++] = r; }
     }
     for (let i = 0; i < N; i++) { const p = eos(i); P[i] = p / (rho[i] * rho[i]); c[i] = Math.sqrt(Math.max(1.67 * p / rho[i], neb ? .05 : M[i] < 2 ? TIL[M[i]][1] / TIL[M[i]][0] : .05)); }
     const h = H / 2;
@@ -410,6 +410,77 @@ function saga({ S, eng, bio, rend, select, follow, loadPreset, presets }) {
         if (!p) continue; v.copy(p).project(rend.cam); o.d.style.display = v.z < 1 ? '' : 'none';
         o.d.style.left = Math.max(105, Math.min(innerWidth - 105, (v.x + 1) / 2 * innerWidth)) + 'px'; o.d.style.top = Math.max(110, Math.min(innerHeight - 200, (1 - v.y) / 2 * innerHeight)) + 'px';
       }
+    }
+  };
+}
+// menu principale, grafica, modalità di gioco, tempo a pop-up, tastiera e mouse
+let PQ = 1;
+function settings({ S, eng, bio, rend, rig, ui, select, follow, loadPreset }) {
+  const q = s => $.querySelector(s), flt = q('#flt'), bar = q('.bar'), dock = q('#dock');
+  const tool = t => [...q('#rail').children].find(b => b.textContent === t)?.click();
+  const panels = ['#pal', '#flt', '#rail', '#list', '#sheet', '#help'], shut = () => panels.forEach(p => q(p).classList.add('hid'));
+  const pill = el('tm', ''); let idle = 0;
+  pill.onclick = () => { bar.classList.toggle('open'); idle = 0; };
+  for (const t of ['pointerdown', 'input']) bar.addEventListener(t, () => { idle = 0; });
+
+  let gfx = { res: 2, par: 1, glow: 1 }; try { Object.assign(gfx, JSON.parse(localStorage.getItem('gfx'))); } catch {}
+  const sel = (id, label, opts, cur) => `<label>${label}<select id="${id}">${opts.map(([v, t]) => `<option value="${v}"${v == cur ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  const modes = [['free', '🪐 Sistema libero'], ['void', '🌌 Vuoto totale'], ['evo', '🧬 Evoluzione'], ['chaos', '💥 Caos'], ['mis', '🏆 Missioni']];
+  const menu = el('menu', '', `<h2>Sandbox del Sistema Solare</h2><button data-a="close">▶ Continua</button><h3>Modalità di gioco</h3><div class="m">${modes.map(([v, t]) => `<button data-m="${v}">${t}</button>`).join('')}</div>
+<h3>Grafica</h3>${sel('gr', 'Risoluzione', [[1, '1×'], [1.5, '1,5×'], [2, '2×'], [3, 'Massima (3×)']], gfx.res)}${sel('gp', 'Effetti particellari', [[.6, 'Bassi'], [1, 'Medi'], [1.35, 'Alti'], [1.7, 'Ultra (PC potenti)']], gfx.par)}${sel('gg', 'Bagliore', [[1, 'Acceso'], [0, 'Spento']], gfx.glow)}
+<h3>Simulazione</h3><div id="sim"></div><button data-a="scen">🗺️ Scenari e livelli</button><button data-a="help">❓ Aiuto</button>
+<p>Mouse: trascina per ruotare, tasto destro o centrale per spostare, rotella per lo zoom, doppio clic per seguire. Tasti: Spazio pausa, [ ] velocità, WASD sposta, frecce ruotano, + − zoom, N crea, B corpi, M meteore, T strumenti, V tempo, F segui, Canc elimina, G gravità, C cinema, Ctrl+Z annulla, Ctrl+S salva, Esc menu.</p>`);
+  for (const [id, label] of [['fm', 'Fisica'], ['fs', 'Scala'], ['fb', 'Vita']]) { const l = $.createElement('label'); l.textContent = label; l.appendChild(q('#' + id)); q('#sim').appendChild(l); }
+  q('#fd')?.remove();
+
+  let sky;
+  const apply = () => {
+    rend.dprCap = gfx.res; rend.manual = true; rend.resize(); PQ = gfx.par; eng.dk = gfx.par; rend.comp.passes[1].enabled = !!gfx.glow;
+    if (sky) { rend.sky.remove(sky); sky.geometry.dispose(); }
+    const n = Math.round(Math.max(0, gfx.par - .6) * 12000), a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const y = Math.random() * 2 - 1, t = Math.random() * 6.2832, r = Math.sqrt(1 - y * y); a.set([r * Math.cos(t) * 19000, y * 19000, r * Math.sin(t) * 19000], i * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3));
+    sky = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xbfd4ff, size: 1.3, sizeAttenuation: false })); rend.sky.add(sky);
+  };
+  const close = () => menu.classList.add('hid'), openMenu = () => { shut(); menu.classList.remove('hid'); };
+  const start = m => {
+    S.chaos = m === 'chaos'; bio.accel = m === 'evo' ? 2e7 : 2e6; q('#fb').value = m === 'evo' ? '20000000' : '2000000';
+    S.preset = m === 'void' ? 'void' : m === 'chaos' ? 'chaos' : 'solar'; loadPreset(S.preset); close(); shut();
+    if (m === 'void') q('#bn').click(); if (m === 'mis') tool('🏆 Missioni');
+    if (m === 'evo') { const t = eng.bodies.find(b => b.name === 'Terra'); if (t) bio.seed(t, 3); }
+  };
+  menu.onclick = e => {
+    const { a, m } = e.target.dataset; if (m) return start(m); if (!a) return; close();
+    if (a === 'scen') { shut(); q('#bm').click(); } if (a === 'help') q('#help').classList.remove('hid');
+  };
+  menu.onchange = e => {
+    const t = e.target;
+    if (['fm', 'fs', 'fb'].includes(t.id)) return flt.onchange(e);
+    gfx[{ gr: 'res', gp: 'par', gg: 'glow' }[t.id]] = +t.value; apply();
+    try { localStorage.setItem('gfx', JSON.stringify(gfx)); } catch {}
+  };
+  apply();
+  dock.lastElementChild.innerHTML = '<b>☰</b>Menu'; dock.lastElementChild.onclick = openMenu;
+
+  const pad = q('#pad');
+  pad.addEventListener('wheel', e => { e.preventDefault(); rig.zoom(Math.exp(e.deltaY * .0012)); }, { passive: false });
+  pad.addEventListener('pointerdown', e => { if (!e.isPrimary) { S.place = null; ui.log('Posizionamento annullato: ora puoi ingrandire'); } });
+  q('canvas').addEventListener('dblclick', () => ui.sel && follow(ui.sel));
+
+  addEventListener('keydown', e => {
+    if (e.repeat || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    const k = e.code, ctrl = e.ctrlKey || e.metaKey, dk = i => dock.children[i].click();
+    if (ctrl) { if (k === 'KeyZ') { e.preventDefault(); tool('↶ Indietro'); } if (k === 'KeyS') { e.preventDefault(); tool('💾 Salva'); } return; }
+    const del = () => [...$.querySelectorAll('#ib button')].find(b => b.textContent === 'Elimina')?.click();
+    ({ KeyN: () => dk(0), KeyB: () => dk(1), KeyM: () => dk(2), KeyT: () => dk(3), KeyV: () => pill.click(), KeyF: () => ui.sel && follow(ui.sel), Delete: del, Backspace: del,
+      KeyG: () => tool('🕸 Gravità'), KeyC: () => tool('🎬 Cinema'), KeyH: () => tool('❓ Aiuto'),
+      Escape: () => { if (!menu.classList.contains('hid')) close(); else if (panels.some(p => !q(p).classList.contains('hid'))) shut(); else if (ui.sel) select(null); else openMenu(); } })[k]?.();
+  });
+  let last = '';
+  return {
+    tick(dt) {
+      if (bar.classList.contains('open') && (idle += dt) > 6) bar.classList.remove('open');
+      const t = S.paused ? '⏸ In pausa' : `⏱ ${+(+S.ts).toPrecision(2)} a/s`; if (t !== last) pill.textContent = last = t;
     }
   };
 }

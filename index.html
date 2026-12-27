@@ -55,6 +55,13 @@ button,select,input{border-radius:13px;min-height:44px;background:rgba(255,255,2
 #ins{bottom:calc(var(--sab) + 146px);max-height:36vh}#ib{flex-wrap:nowrap!important;overflow-x:auto}#ib button{flex:none}
 .bal{position:fixed;z-index:3;width:max-content;max-width:200px;padding:8px 11px;border-radius:15px;background:#f3f7ff;color:#0a1022;font-size:12px;font-weight:600;box-shadow:0 6px 20px #0009;transform:translate(-50%,calc(-100% - 18px))}
 .bal::after{content:'';position:absolute;top:100%;left:50%;margin-left:-8px;border:8px solid transparent;border-top-color:#f3f7ff}
+canvas{touch-action:none}button{touch-action:manipulation}body{overscroll-behavior:none}
+.bar:not(.open){display:none!important}.bar.open{bottom:calc(var(--sab) + 138px);z-index:4}
+#tm{position:fixed;right:8px;bottom:calc(var(--sab) + 84px);z-index:5;min-height:44px;line-height:44px;padding:0 16px;border-radius:99px;background:var(--p);cursor:pointer;font-size:13px}
+#menu{position:fixed;inset:0;z-index:10;overflow-y:auto;touch-action:pan-y;background:rgba(4,7,16,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:calc(var(--sat) + 16px) 16px calc(var(--sab) + 16px);display:flex;flex-direction:column;gap:8px}
+#menu>*{width:100%;max-width:480px;margin:0 auto;flex:none}#menu .m{display:grid;grid-template-columns:1fr 1fr;gap:8px}#menu label{display:flex;justify-content:space-between;align-items:center;gap:10px}#menu p{font-size:12px;opacity:.7}
+body.cine #tm{display:none}
+@media(min-width:800px){#dock,#flt,#pal,#list,#rail,#sheet,#ins,#help{left:calc(50% - 260px)!important;right:auto!important;width:520px!important}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
