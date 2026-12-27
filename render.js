@@ -7,9 +7,10 @@ import { STAGES, facColor, habitableZone, starProps } from './physics.js';
 
 const EXAG = 600, _w = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3(), ZERO = new THREE.Vector3(), SPH = new THREE.SphereGeometry(1, 40, 28);
 // Scala radiale: logaritmica (didattica, r' = 12·ln(1+8r)) o lineare (reale, 14 unità per AU). Le lune/detriti vicini usano un'esagerazione fissa.
-export const fr = (r, m) => m === 'log' ? Math.log1p(8 * r) * 12 : r * 14;
-const kf = (r, m) => r < 1e-7 ? (m === 'log' ? 96 : 14) : fr(r, m) / r;
-export const visR = b => b.type === 'star' ? Math.min(4, Math.max(.5, .45 * (b.r / 6371) ** .4)) : b.test ? .12 : Math.max(.12, .45 * (b.r / 6371) ** .4);
+export const fr = (r, m) => m === 'log' ? Math.log1p(8 * r) * 12 : r * 200;
+const kf = (r, m) => r < 1e-7 ? (m === 'log' ? 96 : 200) : fr(r, m) / r;
+export const VIEW = { real: true };
+export const visR = b => VIEW.real ? Math.max(b.test ? .002 : 1e-4, b.r * 200 / 1.496e8) : b.type === 'star' ? Math.min(4, Math.max(.5, .45 * (b.r / 6371) ** .4)) : b.test ? .12 : Math.max(.12, .45 * (b.r / 6371) ** .4);
 let _g, _rg;
 const tex = draw => { const c = document.createElement('canvas'); c.width = c.height = 64; draw(c.getContext('2d')); return new THREE.CanvasTexture(c); };
 export const glowTexture = () => _g ||= tex(x => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.3, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
@@ -44,7 +45,7 @@ const geo = (n, col) => { const g = new THREE.BufferGeometry(); g.setAttribute('
 
 export class CelestialRenderer {
   constructor(canvas, labEl, eng) {
-    this.eng = eng; this.lab = labEl; this.mode = 'log'; this.dprCap = 2; this.frame = 0; this.M = new Map(); this.dp = new Map(); this.anc = new Map(); this.big = []; this.hzKey = ''; this.fc = new Map();
+    this.eng = eng; this.lab = labEl; this.mode = 'real'; this.dprCap = 2; this.frame = 0; this.M = new Map(); this.dp = new Map(); this.anc = new Map(); this.big = []; this.hzKey = ''; this.fc = new Map();
     this.f = { names: true, dist: false, fac: true, orbits: true, pred: false, hz: true, grid: false, belt: true, bio: true };
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(55, 1, .05, 40000); this.sunU = { value: new THREE.Vector3() }; this.timeU = { value: 0 };
@@ -66,7 +67,7 @@ export class CelestialRenderer {
     this.resize();
   }
   resize() { this.W = innerWidth; this.H = innerHeight; this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.dprCap)); this.r.setSize(this.W, this.H, false); this.cam.aspect = this.W / this.H; this.cam.updateProjectionMatrix(); this.comp.setPixelRatio(this.r.getPixelRatio()); this.comp.setSize(this.W, this.H); }
-  setScale(m) { this.mode = m; for (const M of this.M.values()) if (M.trail) M.trail.cnt = 0; }
+  setScale(m) { this.mode = m; VIEW.real = m === 'real'; for (const M of this.M.values()) if (M.trail) M.trail.cnt = 0; }
   col(f) { let c = this.fc.get(f); if (!c) this.fc.set(f, c = new THREE.Color(f[0] === '#' ? f : facColor(f))); return c; }
   sp(b, o) { const k = kf(Math.hypot(b.x, b.y, b.z), this.mode); return o.set(b.x * k, b.y * k, b.z * k); }
   anchor(b) { // padre per le lune; per le particelle il pianeta più vicino entro 0.05 AU
@@ -76,7 +77,7 @@ export class CelestialRenderer {
   disp(b, o) { // posizione di rendering; restituisce l'ancora (o null)
     const A = this.anchor(b); if (!A) { this.sp(b, o); return null; }
     const dx = b.x - A.x, dy = b.y - A.y, dz = b.z - A.z, d = Math.hypot(dx, dy, dz);
-    const E = b.parent || d < .02 ? EXAG : EXAG + (kf(Math.hypot(A.x, A.y, A.z), this.mode) - EXAG) * (d - .02) / .03;
+    const E = this.mode === 'real' ? 200 : b.parent || d < .02 ? EXAG : EXAG + (kf(Math.hypot(A.x, A.y, A.z), this.mode) - EXAG) * (d - .02) / .03;
     this.sp(A, o); o.x += dx * E; o.y += dy * E; o.z += dz * E; return A;
   }
   glow(g, col, size) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); s.scale.setScalar(size); g.add(s); return s; }
@@ -130,7 +131,7 @@ export class CelestialRenderer {
       if (b.test && (b.type === 'asteroid' || b.type === 'debris')) {
         if ((b.type === 'asteroid' && !this.f.belt) || n >= 700) continue; const p = this.dp.get(b.id); P[n * 3] = p.x; P[n * 3 + 1] = p.y; P[n * 3 + 2] = p.z; n++; continue;
       }
-      let M = this.M.get(b.id); const kind = b.type + !!b.bh + !!b.rings; if (M && M.kind !== kind) { this.free(M); M = null; } if (!M) { this.M.set(b.id, M = this.build(b)); M.kind = kind; } M.f = fm;
+      let M = this.M.get(b.id); const kind = b.type + !!b.bh + !!b.rings + this.mode + Math.round(b.r); if (M && M.kind !== kind) { this.free(M); M = null; } if (!M) { this.M.set(b.id, M = this.build(b)); M.kind = kind; } M.f = fm;
       const p = this.dp.get(b.id); M.g.position.copy(p);
       if (M.mat) {
         M.mesh.rotation.y += dt * .25; M.mat.uniforms.uWet.value = b.atm.h2o > 0 && b.atm.o2 > .05 || b.look?.lvl != null ? 1 : 0; M.mat.uniforms.uLife.value = b.life.stage >= 4 ? 1 : 0;
@@ -195,17 +196,18 @@ export class CelestialRenderer {
 // Camera orbitale con focus interpolato e tracking nel sistema di riferimento del corpo selezionato
 export class CameraRig {
   constructor(cam) { this.cam = cam; this.tgt = new THREE.Vector3(); this.off = new THREE.Vector3(); this.dist = 140; this.reset(); }
-  reset() { this.focus = null; this.off.set(0, 0, 0); this.td = 140; this.yaw = .6; this.pitch = .5; this.ft = 1.2; }
+  reset() { this.focus = null; this.off.set(0, 0, 0); this.td = VIEW.real ? 500 : 140; this.yaw = .6; this.pitch = .5; this.ft = 1.2; }
   orbit(dx, dy) { this.yaw -= dx; this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch + dy)); }
   pan(dx, dy) { const s = this.dist * .0015; _u.setFromMatrixColumn(this.cam.matrixWorld, 0); _r.setFromMatrixColumn(this.cam.matrixWorld, 1); this.off.addScaledVector(_u, -dx * s).addScaledVector(_r, dy * s); }
-  zoom(f) { this.td = Math.max(.3, Math.min(8000, this.td * f)); }
-  setFocus(id, r) { this.focus = id; this.off.set(0, 0, 0); this.td = Math.max(.5, r * 6); this.ft = 1.2; }
+  zoom(f) { this.td = Math.max(.012, Math.min(30000, this.td * f)); }
+  setFocus(id, r) { this.focus = id; this.off.set(0, 0, 0); this.td = Math.max(.02, r * 5); this.ft = 1.2; }
   update(dt, tp) {
     const k = 1 - Math.exp(-5 * dt), t = tp || ZERO; this.ft -= dt;
     if (this.ft > 0 || !tp) this.tgt.lerp(t, k); else this.tgt.copy(t);
     this.dist += (this.td - this.dist) * k; const cp = Math.cos(this.pitch);
     this.cam.position.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp).multiplyScalar(this.dist).add(this.tgt).add(this.off);
     this.cam.lookAt(_w.copy(this.tgt).add(this.off));
+    this.cam.near = Math.max(5e-4, this.dist * .02); this.cam.far = 1e5; this.cam.updateProjectionMatrix();
   }
 }
 

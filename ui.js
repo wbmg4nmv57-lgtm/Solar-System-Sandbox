@@ -29,7 +29,7 @@ export class ControlsManager {
 <div class="pnl hid" id="ins"><div style="display:flex;justify-content:space-between;align-items:center"><b id="in"></b><button id="ix">✕</button></div><pre id="it" style="margin:4px 0;white-space:pre-wrap;font:inherit"></pre><div id="ib" style="display:flex;gap:6px;flex-wrap:wrap"></div><div id="ie" class="fld hid"></div></div>`;
     const opt = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${k}"${String(k) === String(sel) ? ' selected' : ''}>${v}</option>`).join('');
     $('#flt').innerHTML = FL.map(([k, l]) => `<label><input type="checkbox" data-k="${k}"${rend.f[k] ? ' checked' : ''}>${l}</label>`).join('') +
-      `<select id="fs">${opt({ log: 'Scala logaritmica', real: 'Scala lineare (reale)' }, rend.mode)}</select><select id="fm">${opt({ nbody: 'True N-Body', rails: 'Orbital Rails' }, eng.mode)}</select>
+      `<select id="fs">${opt({ real: 'Reale (in scala)', log: 'Ingrandita (non in scala)' }, rend.mode)}</select><select id="fm">${opt({ nbody: 'True N-Body', rails: 'Orbital Rails' }, eng.mode)}</select>
 <select id="fd">${opt({ 1: 'Risoluzione 1×', 1.5: 'Risoluzione 1.5×', 2: 'Risoluzione 2×' }, rend.dprCap)}</select><select id="fb">${opt({ 1e5: 'Vita lenta', 2e6: 'Vita normale', 2e7: 'Vita veloce' }, bio.accel)}</select>
 <select id="fp">${opt(Object.fromEntries(Object.entries(C.presets).map(([k, v]) => [k, v.label])), S.preset)}</select><button id="fl">Carica preset</button><button id="fe">Esporta JSON</button><button id="fi">Importa JSON</button><input id="ff" type="file" accept="application/json" class="hid">`;
     $('#bm').onclick = () => this.toggle(); $('#bp').onclick = () => { S.paused = !S.paused; this.sync(); };

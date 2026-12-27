@@ -62,6 +62,7 @@ canvas{touch-action:none}button{touch-action:manipulation}body{overscroll-behavi
 #menu>*{width:100%;max-width:480px;margin:0 auto;flex:none}#menu .m{display:grid;grid-template-columns:1fr 1fr;gap:8px}#menu label{display:flex;justify-content:space-between;align-items:center;gap:10px}#menu p{font-size:12px;opacity:.7}
 body.cine #tm{display:none}
 @media(min-width:800px){#dock,#flt,#pal,#list,#rail,#sheet,#ins,#help{left:calc(50% - 260px)!important;right:auto!important;width:520px!important}}
+#chip{position:fixed;left:8px;right:8px;top:calc(var(--sat) + 8px);z-index:9;display:flex;gap:6px;align-items:center;padding:6px 10px;border-radius:18px;background:var(--p);font-size:12px}#chip span{flex:1}#chip button{flex:none}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>

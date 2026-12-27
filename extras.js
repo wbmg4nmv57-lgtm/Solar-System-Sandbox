@@ -44,7 +44,7 @@ export function install(ctx) { const { S, eng, bio, rend, ui, presets, select, f
   const pad = el('pad', 'hid', '<svg width="100%" height="100%"><line stroke="#ffd36b" stroke-width="3"/><text fill="#ffd36b"/></svg>');
   const ln = pad.querySelector('line'), tx = pad.querySelector('text');
   const draw = (x, y) => { [['x1', start[0]], ['y1', start[1]], ['x2', x], ['y2', y]].forEach(a => ln.setAttribute(...a)); const d = Math.hypot(x - start[0], y - start[1]); tx.setAttribute('x', x + 10); tx.setAttribute('y', y - 10); tx.textContent = d > 20 ? Math.round(d / .8) + '%' : 'orbita'; };
-  pad.onpointerdown = e => { start = [e.clientX, e.clientY]; pad.setPointerCapture(e.pointerId); draw(...start); };
+  pad.onpointerdown = e => { if (!e.isPrimary) { start = null; return; } start = [e.clientX, e.clientY]; pad.setPointerCapture(e.pointerId); draw(...start); };
   pad.onpointermove = e => { if (start) draw(e.clientX, e.clientY); };
   pad.onpointercancel = () => { start = null; };
   pad.onpointerup = e => { if (!start) return; place(start[0], start[1], e.clientX - start[0], e.clientY - start[1]); draw(...start); start = null; tx.textContent = ''; };
@@ -61,7 +61,7 @@ export function install(ctx) { const { S, eng, bio, rend, ui, presets, select, f
     },
     tick(dt) {
       more.tick(dt); lab.tick(dt); sg.tick(dt); cfg.tick(dt);
-      pad.classList.toggle('hid', !S.place);
+      pad.classList.toggle('hid', !S.place || !!S.look);
       for (const b of eng.bodies) {
         if (b.heat > 0) b.heat = Math.max(0, b.heat - dt * .05);
         const u = rend.M.get(b.id)?.mat?.uniforms; if (!u) continue; const T = b.clim?.T ?? 280;
@@ -69,8 +69,9 @@ export function install(ctx) { const { S, eng, bio, rend, ui, presets, select, f
         u.uHeat.value = b.band ? 0 : Math.max(b.heat || 0, b.lava ? .85 : 0, Math.min(1, Math.max(0, (T - 600) / 700)));
         u.uIce.value = b.atm.h2o > 0 ? Math.min(1, Math.max(0, (265 - T) / 60)) : 0;
       }
+      well.scale.setScalar(rend.mode === 'real' ? 14 : 1);
       if (well.visible && ++fm % 3 === 0) {
-        const src = eng.bodies.filter(b => !b.test && rend.dp.has(b.id)).map(b => [rend.dp.get(b.id), Math.min(16, .5 * (b.m / ME) ** .25)]), a = wg.attributes.position;
+        const src = eng.bodies.filter(b => !b.test && rend.dp.has(b.id)).map(b => [rend.dp.get(b.id).clone().divideScalar(well.scale.x), Math.min(16, .5 * (b.m / ME) ** .25)]), a = wg.attributes.position;
         for (let i = 0; i < a.count; i++) { let y = -1; for (const [p, k] of src) y -= k / (1 + ((a.getX(i) - p.x) ** 2 + (a.getZ(i) - p.z) ** 2) / (6 + k * k * .2)); a.setY(i, y); }
         a.needsUpdate = true;
       }
@@ -335,7 +336,7 @@ function fluidWorld({ S, eng, rend, rig, bio, follow }) {
           if (mesh) mesh.g.visible = false;
           if (!S.paused) sim.step();
           paint(s); for (const a of ['position', 'color', 'nrm']) pts.geometry.attributes[a].needsUpdate = true;
-          const sc = visR(b) * (sim.neb ? 5 : 1.3); pts.position.copy(p); pts.scale.setScalar(sc); pts.quaternion.copy(Q);
+          const real = rend.mode === 'real', sc = sim.neb ? Math.max(visR(b) * 5, real ? 60 : 0) : visR(b) * (real ? 1 : 1.3); pts.position.copy(p); pts.scale.setScalar(sc); pts.quaternion.copy(Q);
           pts.material.uniforms.uS.value = sim.s * sc * (sim.neb ? 3.4 : 2.1) * rend.r.domElement.height / 1.041;
           const lit = eng.star, lp = lit && lit !== b && rend.dp.get(lit.id); L.set(.5, .6, .6); if (lp) L.copy(lp).sub(p).transformDirection(rend.cam.matrixWorldInverse); pts.material.uniforms.uL.value.copy(L).normalize();
           if (sim.t > (sim.neb ? 7 : 9)) { finish(s); b.fluid = false; b.heat = sim.neb ? 0 : 1; if (mesh) { rend.free(mesh); rend.M.delete(b.id); } eng.refresh(); bio.update(0, eng); end = true; }
@@ -464,7 +465,10 @@ function settings({ S, eng, bio, rend, rig, ui, select, follow, loadPreset }) {
 
   const pad = q('#pad');
   pad.addEventListener('wheel', e => { e.preventDefault(); rig.zoom(Math.exp(e.deltaY * .0012)); }, { passive: false });
-  pad.addEventListener('pointerdown', e => { if (!e.isPrimary) { S.place = null; ui.log('Posizionamento annullato: ora puoi ingrandire'); } });
+  const fg = new Map(); let gap = 0;
+  pad.addEventListener('pointerdown', e => { if (e.isPrimary) fg.clear(); fg.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
+  pad.addEventListener('pointermove', e => { const p = fg.get(e.pointerId); if (!p || fg.size < 2) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; const [a, b] = [...fg.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; if (gap) rig.zoom(gap / d); gap = d; rig.pan(dx / 2, dy / 2); });
+  for (const t of ['pointerup', 'pointercancel']) pad.addEventListener(t, e => { fg.delete(e.pointerId); gap = 0; });
   q('canvas').addEventListener('dblclick', () => ui.sel && follow(ui.sel));
 
   addEventListener('keydown', e => {
@@ -476,9 +480,23 @@ function settings({ S, eng, bio, rend, rig, ui, select, follow, loadPreset }) {
       KeyG: () => tool('🕸 Gravità'), KeyC: () => tool('🎬 Cinema'), KeyH: () => tool('❓ Aiuto'),
       Escape: () => { if (!menu.classList.contains('hid')) close(); else if (panels.some(p => !q(p).classList.contains('hid'))) shut(); else if (ui.sel) select(null); else openMenu(); } })[k]?.();
   });
+  // indicatori: in scala reale i pianeti lontani sono minuscoli
+  const mg = new THREE.BufferGeometry(), mp = new Float32Array(1200), mc = new Float32Array(1200), col = new THREE.Color();
+  mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('color', new THREE.BufferAttribute(mc, 3));
+  const marks = new THREE.Points(mg, new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, vertexColors: true })); marks.frustumCulled = false; rend.scene.add(marks);
+  const chip = el('chip', 'hid', '<span></span><button>✋ Muovi vista</button><button>✕ Fine</button>'), [info, look, end] = chip.children;
+  look.onclick = () => { S.look = !S.look; look.classList.toggle('on', S.look); };
+  end.onclick = () => { S.place = null; };
+  const world = dt => {
+    let n = 0; for (const b of eng.bodies) { const p = !b.test && n < 400 && rend.dp.get(b.id); if (!p) continue; mp.set([p.x, p.y, p.z], n * 3); col.set(b.color).toArray(mc, n * 3); n++; }
+    mg.setDrawRange(0, n); mg.attributes.position.needsUpdate = mg.attributes.color.needsUpdate = true; marks.visible = rend.mode === 'real';
+    chip.classList.toggle('hid', !S.place); if (!S.place) S.look = false; else info.textContent = `📌 ${S.place}: tocca lo spazio per l’orbita, un corpo per colpirlo`;
+    if (S.after && (S.wait -= dt) < 0 && !eng.bodies.some(b => b.fluid)) { S.ts = S.after; S.after = 0; }
+  };
   let last = '';
   return {
     tick(dt) {
+      world(dt);
       if (bar.classList.contains('open') && (idle += dt) > 6) bar.classList.remove('open');
       const t = S.paused ? '⏸ In pausa' : `⏱ ${+(+S.ts).toPrecision(2)} a/s`; if (t !== last) pill.textContent = last = t;
     }

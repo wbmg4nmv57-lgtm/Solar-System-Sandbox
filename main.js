@@ -41,16 +41,18 @@ pal.onclick = e => { const k = e.target.textContent; if (!KIT[k]) return; S.plac
 function newBody() { S.place = null; pal.classList.toggle('hid'); }
 function place(x, y, dx = 0, dy = 0) { // tocco -> piano dell'eclittica -> AU, con velocità da orbita circolare
   const ray = new THREE.Raycaster(); ray.setFromCamera({ x: x / innerWidth * 2 - 1, y: 1 - y / innerHeight * 2 }, rend.cam);
-  const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()), k = S.place; S.place = null;
+  const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()), k = S.place;
+  const hit = !KIT[k].cloud && !KIT[k].neb && Math.hypot(dx, dy) <= 20 && rend.pick(x, y);
+  if (hit) return strike(hit, k);
   if (!p) return ui.log('Inclina la vista e riprova');
-  const d = p.length() || 1, au = rend.mode === 'log' ? Math.expm1(d / 12) / 8 : d / 14, f = au / d, st = eng.star;
+  const d = p.length() || 1, au = rend.mode === 'log' ? Math.expm1(d / 12) / 8 : d / 200, f = au / d, st = eng.star;
   const b = makeBody({ ...structuredClone(KIT[k]), name: k.slice(k.indexOf(' ') + 1) + ' ' + eng.bodies.length, x: p.x * f, z: p.z * f });
   if (st) { const rx = b.x - st.x, rz = b.z - st.z, r = Math.hypot(rx, rz) || .1, v = Math.sqrt(4 * Math.PI ** 2 * (st.m + b.m) / r); let ux = -rz / r, uz = rx / r, s = 1; const L = Math.hypot(dx, dy);
     if (L > 20) { ray.setFromCamera({ x: (x + dx) / innerWidth * 2 - 1, y: 1 - (y + dy) / innerHeight * 2 }, rend.cam); const q = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()); if (q) { q.sub(p); const n = Math.hypot(q.x, q.z) || 1; ux = q.x / n; uz = q.z / n; s = L / 80; } }
     b.vx = st.vx + ux * v * s; b.vz = st.vz + uz * v * s; }
   else if (Math.hypot(dx, dy) > 20) { ray.setFromCamera({ x: (x + dx) / innerWidth * 2 - 1, y: 1 - (y + dy) / innerHeight * 2 }, rend.cam); const t = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()); if (t) { t.sub(p).setLength(Math.hypot(dx, dy) / 30); b.vx = t.x; b.vz = t.z; } }
   if (b.cloud) { for (let i = 0; i < b.cloud; i++) { const j = () => (Math.random() - .5) * .15; eng.add(makeBody({ ...KIT[k], cloud: 0, name: 'Asteroide', x: b.x + j(), y: j() * .3, z: b.z + j(), vx: b.vx + j(), vz: b.vz + j() })); } eng.refresh(); return; }
-  eng.add(b); eng.refresh(); bio.update(0, eng); select(b);
+  eng.add(b); eng.refresh(); bio.update(0, eng);
 }
 function boom(b) {
   eng.ev('fragment', b, 'Esplosione: ' + b.name, b.r); eng.scatter(b, b, 90, 2, b.color); eng.remove(b); select(null);
@@ -110,3 +112,14 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 addEventListener('pagehide', () => { vfx.dispose(); rend.dispose(); });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+function strike(t, k) { // scaglia l'oggetto scelto contro il corpo toccato
+  const b = makeBody({ ...structuredClone(KIT[k]), name: k.slice(k.indexOf(' ') + 1) + ' ' + eng.bodies.length });
+  const G = 4 * Math.PI ** 2, Rs = (t.r + b.r) / 1.496e8, Mt = t.m + b.m, d = 8 * Rs, v = Math.sqrt(.44 * 2 * G * Mt / Rs + 2 * G * Mt / d), a = Math.random() * 6.2832;
+  b.x = t.x + Math.cos(a) * d; b.y = t.y; b.z = t.z + Math.sin(a) * d;
+  const ux = t.x - Math.sin(a) * Rs * .5 - b.x, uz = t.z + Math.cos(a) * Rs * .5 - b.z, n = Math.hypot(ux, uz);
+  b.vx = t.vx + ux / n * v; b.vy = t.vy; b.vz = t.vz + uz / n * v;
+  eng.add(b); eng.refresh(); bio.update(0, eng);
+  S.after ||= S.ts; S.wait = 5; S.ts = d / v / 3; follow(t); rig.td = visR(t) * 14;
+  ui.log(`${b.name} in rotta di collisione con ${t.name}`);
+}
